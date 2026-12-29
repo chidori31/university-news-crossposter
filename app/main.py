@@ -6,6 +6,7 @@ from fastapi.templating import Jinja2Templates
 from fastapi.staticfiles import StaticFiles
 from app.database import init_database
 from app.services.formatter import prepare_html_text, strip_html_formatting
+from app.services.review import render_review, review
 from app.services.max_client import MaxClient
 from app.services.scheduled_posts import (
     add_media_to_scheduled_post,
@@ -68,6 +69,19 @@ def create_post_page(request: Request):
             "platform_statuses": get_platform_statuses(),
         },
     )
+
+
+@app.post("/review", response_class=HTMLResponse)
+def review_draft(
+    text: str = Form(...),
+    attachments: int = Form(default=0, ge=0),
+):
+    headers = {"Cache-Control": "no-store"}
+    try:
+        result = review(text, attachments)
+    except ValueError as exc:
+        return HTMLResponse(str(exc), status_code=422, headers=headers)
+    return HTMLResponse(render_review(result), headers=headers)
 
 
 @app.post("/create", response_class=HTMLResponse)

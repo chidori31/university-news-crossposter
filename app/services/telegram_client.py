@@ -3,9 +3,7 @@ import json
 import httpx
 
 from app.config import settings
-
-
-TELEGRAM_CAPTION_LIMIT = 1024
+from app.services.content_rules import telegram_caption
 
 
 class TelegramClient:
@@ -166,7 +164,7 @@ class TelegramClient:
             await self.send_text(text, parse_mode=parse_mode)
             return
 
-        caption = text if len(text) <= TELEGRAM_CAPTION_LIMIT else None
+        caption = telegram_caption(text)
 
         if len(media_files) == 1:
             media = media_files[0]

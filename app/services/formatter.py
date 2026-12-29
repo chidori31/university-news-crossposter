@@ -41,6 +41,9 @@ def _rich(text: str) -> str:
 
 
 def _render(text: str, *, rich: bool) -> str:
+    # Browser forms normalize newlines to CRLF. Count the same payload as
+    # a UTF-8 draft opened from disk and keep the preview in sync.
+    text = text.replace("\r\n", "\n").replace("\r", "\n")
     parts = []
     render_text = _rich if rich else _plain
     start = 0

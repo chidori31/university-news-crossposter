@@ -2,6 +2,7 @@
 <html lang="ru">
 <head>
     <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Создать публикацию</title>
     <style>
         body {
@@ -97,6 +98,18 @@
             font-size: 14px;
             margin-top: 12px;
         }
+        .actions { display: flex; flex-wrap: wrap; gap: 12px; }
+        .review { background: #e2edff; color: #0b3d91; }
+        .review:hover, .review:focus-visible { background: #d3e2fc; }
+        @media (max-width: 650px) {
+            body { padding: 8px; }
+            .container { padding: 16px; }
+            h1 { font-size: 25px; }
+            .platforms { flex-wrap: wrap; }
+            .actions button { flex: 1 1 200px; }
+            input, img, video { max-width: 100%; }
+            #textPreview { overflow-wrap: anywhere; }
+        }
     </style>
 </head>
 <script>
@@ -128,7 +141,7 @@
             textarea.selectionEnd = start + tag.length + 2;
         }
 
-        updatePreview();
+        updateTextPreview();
     }
 
     function insertText(text) {
@@ -144,7 +157,7 @@
         textarea.selectionStart = start + text.length;
         textarea.selectionEnd = start + text.length;
 
-        updatePreview();
+        updateTextPreview();
     }
 
     function createLink() {
@@ -169,51 +182,58 @@
         textarea.selectionStart = start;
         textarea.selectionEnd = start + link.length;
 
-        updatePreview();
+        updateTextPreview();
     }
 
-    function escapeHtml(text) {
-        return text
-            .replaceAll("&", "&amp;")
-            .replaceAll("<", "&lt;")
-            .replaceAll(">", "&gt;");
+    function decodeEntities(text) {
+        const decoder = document.createElement("textarea");
+        return text.replace(/&(?:#(?:[0-9]{1,10}|[xX][0-9a-fA-F]{1,8})|[A-Za-z][A-Za-z0-9]*);/g, entity => {
+            // Only a single complete character reference reaches the decoder.
+            decoder.innerHTML = entity;
+            return decoder.value;
+        });
     }
 
     function renderFormatting(text) {
-        let safeText = escapeHtml(text);
-
-        safeText = safeText.replaceAll("&lt;b&gt;", "<b>");
-        safeText = safeText.replaceAll("&lt;/b&gt;", "</b>");
-        safeText = safeText.replaceAll("&lt;i&gt;", "<i>");
-        safeText = safeText.replaceAll("&lt;/i&gt;", "</i>");
-
-        safeText = safeText.replace(
-            /&lt;a\s+href=(["'])(https?:\/\/.*?)\1&gt;(.*?)&lt;\/a&gt;/g,
-            '<a href="$2" target="_blank" rel="noopener noreferrer">$3</a>'
-        );
-
-        return safeText;
+        const root = document.createDocumentFragment();
+        const tokens = /<a\s+href=(["'])(https?:\/\/[^\s"'<>]+)\1>([\s\S]*?)<\/a>|<(\/?)([bi])>/gi;
+        let parent = root;
+        let offset = 0;
+        for (const match of text.matchAll(tokens)) {
+            parent.append(decodeEntities(text.slice(offset, match.index)));
+            const [, , url, label, closing, tag] = match;
+            if (url) {
+                const link = document.createElement("a");
+                link.href = decodeEntities(url);
+                link.textContent = decodeEntities(label.replace(/<\/?[A-Za-z][\w:.-]*(?:\s[^<>]*)?\/?>/g, "")).trim() || link.href;
+                link.target = "_blank";
+                link.rel = "noopener noreferrer";
+                parent.append(link);
+            } else if (closing) {
+                if (parent.localName === tag.toLowerCase()) parent = parent.parentNode;
+            } else {
+                const style = document.createElement(tag.toLowerCase());
+                parent.append(style);
+                parent = style;
+            }
+            offset = match.index + match[0].length;
+        }
+        parent.append(decodeEntities(text.slice(offset)));
+        return root;
     }
 
     function updateTextPreview() {
-        const textarea = document.getElementById("postText");
         const preview = document.getElementById("textPreview");
-
-        const text = textarea.value.trim();
-
-        if (!text) {
-            preview.innerHTML = "Здесь появится предпросмотр текста";
-            return;
-        }
-
-        preview.innerHTML = renderFormatting(text);
+        const text = document.getElementById("postText").value;
+        preview.replaceChildren(text.trim() ? renderFormatting(text) : "Здесь появится предпросмотр текста");
     }
 
     function updateMediaPreview() {
         const input = document.getElementById("mediaFiles");
         const preview = document.getElementById("mediaPreview");
 
-        preview.innerHTML = "";
+        for (const node of preview.querySelectorAll("img, video")) URL.revokeObjectURL(node.src);
+        preview.replaceChildren();
 
         if (!input || !input.files || input.files.length === 0) {
             return;
@@ -227,17 +247,18 @@
             item.style.padding = "8px";
             item.style.background = "white";
 
-            const url = URL.createObjectURL(file);
 
             if (file.type.startsWith("image/")) {
                 const img = document.createElement("img");
-                img.src = url;
+                img.src = URL.createObjectURL(file);
+                img.alt = "";
                 img.style.width = "100%";
                 img.style.borderRadius = "8px";
                 item.appendChild(img);
             } else if (file.type.startsWith("video/")) {
                 const video = document.createElement("video");
-                video.src = url;
+                video.src = URL.createObjectURL(file);
+                video.setAttribute("aria-label", file.name);
                 video.controls = true;
                 video.style.width = "100%";
                 video.style.borderRadius = "8px";
@@ -283,6 +304,14 @@
     });
 
     document.addEventListener("DOMContentLoaded", updatePreview);
+    function reviewDraft() {
+        const source = document.getElementById("postText");
+        if (!source.reportValidity()) return;
+        const form = document.getElementById("draftReview");
+        form.elements.namedItem("text").value = source.value;
+        form.elements.namedItem("attachments").value = document.getElementById("mediaFiles").files.length;
+        form.requestSubmit();
+    }
     function confirmPublication() {
         const publishMode = document.querySelector('input[name="publish_mode"]:checked')?.value;
         const publishAt = document.querySelector('input[name="publish_at"]')?.value;
@@ -319,8 +348,8 @@
             message += "\n⚠️ MAX пока не проверен без токена.";
         }
 
-        if (selectedPlatforms.includes("vk") && mediaCount > 0) {
-            message += "\n⚠️ VK с медиа пока может не сработать из-за ограничений токена.";
+        if (publishMode === "now" && selectedPlatforms.includes("vk") && mediaCount > 0) {
+            message += "\n⚠️ При немедленной публикации VK пропускается, если выбраны медиа.";
         }
 
         return confirm(message);
@@ -370,10 +399,10 @@
                 <button type="button" onclick="insertText('✅')">✅</button>
             </div>
 
-            <textarea id="postText" name="text" placeholder="Вставь текст новости..." required oninput="updatePreview()">{{ text or "" }}</textarea>
+            <textarea id="postText" name="text" aria-label="Текст новости" placeholder="Вставь текст новости..." required oninput="updateTextPreview()">{{ text or "" }}</textarea>
                 <div style="margin-top: 16px;">
-                    <label><b>Фото/видео к публикации:</b></label><br><br>
-                    <input id="mediaFiles" type="file" name="media_files" multiple accept="image/*,video/*" onchange="updatePreview()">
+                    <label for="mediaFiles"><b>Фото и видео к публикации</b></label><br><br>
+                    <input id="mediaFiles" type="file" name="media_files" multiple accept="image/*,video/*" onchange="updateMediaPreview()">
                 </div>
                 <div class="platforms">
                     <label class="platform">
@@ -395,7 +424,7 @@
                     </label>
                 </div>
                 <div style="margin: 18px 0;">
-                    <label><b>Время публикации:</b></label><br><br>
+                    <b>Время публикации</b><br><br>
 
                     <label>
                         <input type="radio" name="publish_mode" value="now" checked>
@@ -411,7 +440,8 @@
 
                     <br><br>
 
-                    <input type="datetime-local" name="publish_at">
+                    <label for="publishAt">Дата и время</label>
+                    <input id="publishAt" type="datetime-local" name="publish_at">
                 </div>
                 <div style="margin: 24px 0; padding: 18px; border: 1px solid #d6e0ee; border-radius: 14px; background: #fbfdff;">
                         <h3 style="margin-top: 0; color: #0b3d91;">Предпросмотр</h3>
@@ -425,10 +455,18 @@
                             style="display: flex; gap: 12px; flex-wrap: wrap; margin-top: 14px;">
                         </div>
                     </div>
-                <button type="submit">Опубликовать</button>
+                <div class="actions">
+                    <button type="button" class="review" onclick="reviewDraft()">Сравнить форматы</button>
+                    <button type="submit">Опубликовать</button>
+                </div>
+        </form>
+        <form id="draftReview" action="/review" method="post" target="_blank" rel="noopener">
+            <input type="hidden" name="text">
+            <input type="hidden" name="attachments">
         </form>
         <div class="hint">
-            Сейчас реально работает Telegram. MAX и VK добавим следующими адаптерами.
+            «Сравнить форматы» откроет отдельную вкладку. На сервер редактора уйдут только
+            текст и число выбранных файлов. Сравнение ничего не публикует и не ставит в очередь.
         </div>
     </div>
 </body>

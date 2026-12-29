@@ -1,4 +1,5 @@
 from app.config import settings
+from app.services.content_rules import vk_allows_attachments
 
 
 def get_platform_statuses() -> list[dict]:
@@ -45,7 +46,7 @@ def validate_platform_before_publish(
         if not settings.vk_access_token or not settings.vk_group_id:
             return False, "VK не настроен: нет VK_ACCESS_TOKEN или VK_GROUP_ID"
 
-        if media_files:
+        if not vk_allows_attachments(len(media_files)):
             return False, "VK с медиа пока отключён: текст можно публиковать, фото/видео ждут решения по API"
 
         return True, "VK готов для текста"
