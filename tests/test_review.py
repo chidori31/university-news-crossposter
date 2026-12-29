@@ -95,6 +95,13 @@ class OfflineCliTests(unittest.TestCase):
             page = target.read_text(encoding="utf-8")
             self.assertEqual(page, render_review(review(text)))
 
+    def test_downloadable_example_matches_the_demo(self):
+        source = (
+            (ROOT / "examples/workshop.txt").read_text(encoding="utf-8").rstrip("\r\n")
+        )
+        page = (ROOT / "examples/workshop.html").read_text(encoding="utf-8")
+        self.assertEqual(page, render_review(review(source, 1)))
+
     def test_existing_file_is_untouched(self):
         with tempfile.TemporaryDirectory() as tmp:
             target = Path(tmp, "черновик.txt")
