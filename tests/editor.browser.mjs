@@ -1,0 +1,151 @@
+// Optional integration test. Start in the repository root with Playwright available.
+import { strict as assert } from 'node:assert'
+import { spawnSync } from 'node:child_process'
+import { readFile } from 'node:fs/promises'
+import { createRequire } from 'node:module'
+import test from 'node:test'
+const engines = createRequire(import.meta.url)('playwright')
+const engine = process.env.PLAYWRIGHT_BROWSER || 'chromium'
+assert(['chromium', 'firefox', 'webkit'].includes(engine))
+const pageURL = new URL('../docs/index.html', import.meta.url).href
+const sample = (await readFile(new URL('../examples/workshop.txt', import.meta.url), 'utf8'))
+  .replace(/\r\n/g, '\n').trimEnd()
+
+function expected(cases) {
+  const oracle = String.raw`
+from dataclasses import asdict
+import json, sys
+from app.services.review import review
+
+cases = json.load(sys.stdin)
+print(json.dumps([{"format": "news-review/v1", **asdict(review(text, count))}
+                  for text, count in cases]))
+`
+  const p = spawnSync(process.env.PYTHON || 'python', ['-X', 'utf8', '-c', oracle], {
+    input: JSON.stringify(cases), encoding: 'utf8'
+  })
+  assert.equal(p.status, 0, p.stderr || String(p.error))
+  return JSON.parse(p.stdout)
+}
+
+async function download(page) {
+  const pending = page.waitForEvent('download')
+  await page.locator('#download').click()
+  const file = await pending
+  assert.equal(file.suggestedFilename(), 'news-review.json')
+  return JSON.parse(await readFile(await file.path(), 'utf8'))
+}
+
+async function editor(t, hash = '') {
+  const browser = await engines[engine].launch({
+    channel: engine === 'chromium' ? process.env.PLAYWRIGHT_CHANNEL || undefined : undefined
+  })
+  const page = await browser.newPage({viewport: {width: 390, height: 800}})
+  const failures = []
+  page.setDefaultTimeout(5000)
+  page.on('pageerror', error => failures.push(error.message))
+  page.on('console', message => {
+    if (message.type() === 'error') failures.push(message.text())
+  })
+  await page.route(/^https?:/, route => {
+    failures.push(route.request().url())
+    return route.abort()
+  })
+  t.after(async () => {
+    await browser.close()
+    assert.deepEqual(failures, [])
+  })
+  await page.goto(pageURL + hash)
+  return page
+}
+
+test('the actual browser export matches the Python review', async t => {
+  const page = await editor(t)
+  const cases = [
+    [sample, 1],
+    ['2 < 5 и 9 > 1\n\n<b>Курс</b> <i>в 17:00</i>', 0],
+    ['<a href="https://example.org/?x=1&copy=2">Афиша</a>', 3],
+    ["<a href='https://example.org/?a=b&amp;q=42'>A &amp; B</a>", 0],
+    ['<a href="https://example.org/">  </a> __SAFE_LINK_0__', 2],
+    ['<a href="https://example.org/?q=&quot;у">Открыть &lt;курс&gt;</a>', 0],
+    ['<A HREF="http://example.org"><B>first</B>\nsecond</A>', 2],
+    ['<small>keep the words</small> &lt;b&gt; &amp;lt; &#128640; &copy; &copycat;', 0],
+    ['<img src="https://example.org/no-fetch"> <a href="file:note">note</a>', 1],
+    ['&#11; &#13; &#x7f; &#0; &semi; &#x80; &#xffff; &#x110000;', 0],
+    ['Я'.repeat(1024), 1], ['Я'.repeat(1025), 1],
+    ['🌱'.repeat(1024), 2], ['🌱'.repeat(1025), 2],
+    ['<b>' + 'x'.repeat(1017) + '</b>', 1],
+    ['&'.repeat(205), 1], ['x'.repeat(1025), 0],
+    ['&#' + '1'.repeat(5000) + ';', 1]
+  ]
+  const results = expected(cases)
+  assert.equal(await page.locator('#draft').inputValue(), sample)
+  for (const [i, [text, count]] of cases.entries()) {
+    if (i > 0) {
+      await page.locator('#draft').fill(text)
+      await page.locator('#attachments').fill(String(count))
+    }
+    const result = await download(page)
+    assert.deepEqual(result, results[i], 'compare case ' + i)
+    assert.equal(await page.locator('#plain').textContent(), result.plain)
+    assert.equal(await page.locator('#source').textContent(), result.html)
+    assert.equal(await page.locator('#visual a, #visual img, #visual [href], #visual [src]').count(), 0)
+    if (result.telegram === 'caption') assert.equal(await page.locator('#tg').textContent(), 'Подпись')
+    if (result.telegram === 'separate') assert.equal(await page.locator('#tg').textContent(), 'Отдельно')
+  }
+})
+
+test('personal draft survives sample and language changes, only valid drafts export', async t => {
+  const page = await editor(t, '#en')
+  assert.equal(await page.locator('html').getAttribute('lang'), 'en')
+  await page.locator('#personal').click()
+  for (const value of ['', '  \n  ', 'a'.repeat(20001)]) {
+    await page.locator('#draft').fill(value)
+    for (const button of ['#download', '#copyHtml', '#copyText']) {
+      assert(await page.locator(button).isDisabled())
+    }
+    assert.equal(await page.locator('#source').textContent(), '')
+  }
+  await page.locator('#draft').fill('Лекция 🌍')
+  for (const value of ['', '0.5', '-1', '1000']) {
+    await page.locator('#attachments').fill(value)
+    assert(await page.locator('#download').isDisabled())
+  }
+  await page.locator('#attachments').fill('2')
+  await page.locator('#more').click()
+  await page.locator('#example').click()
+  await page.locator('#language').click()
+  await page.locator('html[lang=ru]').waitFor()
+  assert.equal(await page.locator('#draft').inputValue(), sample)
+  await page.locator('#personal').click()
+  await page.locator('#less').click()
+  assert.deepEqual(await download(page), expected([['Лекция 🌍', 2]])[0])
+  assert.equal(new URL(page.url()).hash, '#ru')
+  assert.equal(await page.locator('body').evaluate(() => localStorage.length + sessionStorage.length), 0)
+})
+
+test('toolbar and manual copy fallback work offline', async t => {
+  const page = await editor(t)
+  await page.evaluate(() => Object.defineProperty(navigator, 'clipboard', {value: undefined}))
+  const draft = page.locator('#draft')
+  await draft.fill('Лекция 19:00')
+  await draft.evaluate(el => el.setSelectionRange(0, 6))
+  await page.locator('#bold').click()
+  assert.equal(await draft.inputValue(), '<b>Лекция</b> 19:00')
+  await page.locator('#italic').click()
+  assert.equal(await page.locator('#visual strong em').textContent(), 'Лекция')
+  await draft.evaluate(el => el.setSelectionRange(el.value.length - 5, el.value.length))
+  await page.locator('#link').click()
+  await page.locator('#address').fill('example.org')
+  await page.locator('#insert').click()
+  assert(await page.locator('#urlError').isVisible())
+  await page.locator('#address').fill('https://example.org/?a=1&b=2')
+  await page.locator('#address').press('Enter')
+  assert.equal(await page.locator('#visual span').textContent(), '19:00')
+  const result = await download(page)
+  assert.equal(result.plain, 'Лекция 19:00 (https://example.org/?a=1&b=2)')
+  for (const [id, value] of [['#copyHtml', result.html], ['#copyText', result.plain]]) {
+    await page.locator(id).click()
+    assert.equal(await page.evaluate(() => getSelection().toString()), value)
+  }
+})

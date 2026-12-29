@@ -2,15 +2,25 @@
 
 See what happens to one announcement across Telegram, MAX and VK. Review the formatted text, expanded URLs and attachment choices before publishing.
 
-[Download the offline example](https://github.com/chidori31/university-news-crossposter/raw/refs/heads/main/examples/workshop.html) · [Sample draft](examples/workshop.txt) · [Русская версия](README.md)
+[**Try the editor →**](https://chidori31.github.io/university-news-crossposter/#en) · [Download the offline editor](https://github.com/chidori31/university-news-crossposter/raw/refs/heads/main/docs/index.html) · [Example report](examples/workshop.html) · [Русская версия](README.md)
+
+[![The editor shows formatted text, a full link for VK and a warning about media](docs/screenshots/editor-en.png)](https://chidori31.github.io/university-news-crossposter/#en)
+
+## Try your own text
+
+1. Select **My text** and paste a draft. Highlight words to format them or add a link.
+2. Set the number of attachments. No files are needed. The Telegram caption counter includes the markup and HTML escapes the client would send.
+3. Copy HTML for Telegram and MAX or plain text for VK. Download JSON for both versions, link destinations, attachment count and the three decisions.
+
+[The editor](docs/index.html) runs in one browser tab without Python, tokens, analytics or autosave. Switch between the sample, your own text and either language without losing edits. Save your result before reloading. **Save offline editor** downloads a clean copy without your draft. Use the Python command for inputs over 20,000 characters. The editor never follows pasted links or publishes content.
 
 **[1,024 characters](https://chidori31.github.io/chidori31/news/#draft-limit) or [1,025 characters](https://chidori31.github.io/chidori31/news/#draft-separate).** Compare two drafts with the same photo. One extra character moves the text from the Telegram caption into a separate message. This browser example shows how the editor would split the draft. It sends nothing.
 
-![An offline review shows the HTML and plain text versions of the same draft. The VK card flags a media attachment.](docs/screenshots/review.png)
+[Sample text](examples/workshop.txt) · [Python output](docs/screenshots/review.png)
 
 ## Review a local draft
 
-Run from the repository root with Python 3.12. The CLI uses the standard library only. The interface and example are in Russian.
+Run from the repository root with Python 3.12. The CLI uses the standard library only. The CLI report and sample file are in Russian.
 
 ```sh
 python -m app.preview --demo --attachments 1 --html review.html
@@ -47,3 +57,13 @@ python -m unittest discover -s tests
 ```
 
 The full suite needs the pinned web dependencies. ASGI tests run in memory without a scheduler or live posting. See [formatting](app/services/formatter.py), [attachment rules](app/services/content_rules.py) and [the review renderer](app/services/review.py).
+
+The optional browser test compares downloaded JSON with Python’s `review()` and checks language switching, inserting links and manual copying. Use Node.js 22+ and Python 3.12 from the repository root.
+
+```sh
+npm install --no-save --package-lock=false playwright@1.66.1
+npx playwright install chromium
+node --test tests/editor.browser.mjs
+```
+
+Set `PLAYWRIGHT_BROWSER` to `firefox` or `webkit` after installing the corresponding engine to run the same checks there.

@@ -18,6 +18,9 @@ venv/
 app/static/uploads/*
 !app/static/uploads/.gitkeep
 
+# Optional browser tests
+node_modules/
+
 #IDE
 .vscode/
 

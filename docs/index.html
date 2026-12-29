@@ -1,0 +1,553 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'">
+  <meta name="referrer" content="no-referrer">
+  <meta name="description" content="Проверьте подпись Telegram, текст MAX и ссылки VK до отправки. Локальный редактор новостей без регистрации. Preview one draft for three platforms, entirely in your browser.">
+  <meta property="og:title" content="Одна новость для Telegram, MAX и VK">
+  <meta property="og:description" content="Как выглядит подпись под фото и куда ведут ссылки? Проверьте черновик в браузере без публикации.">
+  <meta property="og:image" content="https://chidori31.github.io/university-news-crossposter/screenshots/editor.png">
+  <meta property="og:image:alt" content="Черновик новости и варианты для Telegram, MAX и VK">
+  <link rel="canonical" href="https://chidori31.github.io/university-news-crossposter/">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23164e40'/%3E%3Cpath d='M8 9h16M8 16h11M8 23h7' stroke='white' stroke-width='3'/%3E%3Ccircle cx='23' cy='22' r='3' fill='%23f8bf79'/%3E%3C/svg%3E">
+  <title>Проверка черновика · University News</title>
+  <style>
+    :root {
+      --ink: #182b26; --soft: #52635f; --green: #164e40; --line: #d3dfd8;
+      --pale: #eff5f0; --amber: #7e4005;
+      color: var(--ink); background: #f5f6f1; font: 16px/1.5 "Segoe UI", Arial, sans-serif;
+    }
+    * { box-sizing: border-box }
+    [hidden], :is(p, pre):empty, #jump { display: none }
+    body { margin: 0 auto; width: min(1190px, 94%) }
+    h1, h2, p, dl, dd, pre { margin: 0 }
+    h1, .brand { letter-spacing: -.038em }
+    h1 { font: 500 clamp(31px, 3.8vw, 48px)/1.13 Georgia, "Times New Roman", serif }
+    h2 { font-size: 19px; line-height: 1.25; letter-spacing: -.025em }
+    h2 span { color: #638077; font-weight: 400 }
+    h2 small { display: inline-block; margin-left: 5px; font-weight: normal; letter-spacing: 0 }
+    p, small, summary, dt { color: var(--soft); font-size: 14px }
+    small { display: block }
+    a, summary { color: var(--green); text-underline-offset: .25em; font-weight: 600 }
+    summary { cursor: pointer; width: fit-content; padding: 6px 0 }
+    :focus-visible { outline: 3px solid #1460a7; outline-offset: 3px }
+    input, textarea, button { color: inherit; background: white; font: inherit }
+    input, button { border-radius: 9px; border: 1px solid #859b92; min-height: 38px; padding: 6px 12px }
+    button { font-size: 14px; cursor: pointer; font-weight: 600; color: var(--green) }
+    button:hover:enabled { background: #e0efe6 }
+    button:disabled { opacity: .58; cursor: default }
+    .top, .brand, .row, .switch, .tools, .stepper, footer { display: flex; align-items: center }
+    .top { gap: 23px; min-height: 70px; border-bottom: 1px solid var(--line); font-size: 14px }
+    .top a { text-decoration: none }
+    .top a:hover { text-decoration: underline }
+    .brand { margin-right: auto; gap: 10px; font-size: 20px; font-weight: 700 }
+    #language { border: 1px solid #acbdb4; border-radius: 30px; padding: 5px 13px }
+    .intro { padding: 26px 0 24px }
+    .intro p { margin-top: 9px; font-size: 16px }
+    .workspace { display: grid; grid-template-columns: minmax(0, .97fr) minmax(0, 1.03fr); gap: 21px; align-items: start }
+    .panel { padding: 23px; border-radius: 20px; border: 1px solid var(--line); background: white; box-shadow: 0 5px 14px #18312805 }
+    .row { gap: 12px; flex-wrap: wrap; justify-content: space-between }
+    .heading { margin-bottom: 15px }
+    .switch { padding: 3px; background: var(--pale); border-radius: 11px }
+    .switch button { background: transparent; padding: 4px 12px; border: none; min-height: 33px }
+    .switch [aria-pressed=true], #insert, #download, .switch [aria-pressed=true]:hover {
+      color: white; background: var(--green); border-color: var(--green);
+    }
+    #download:hover:enabled, #insert:hover:enabled { background: #10382e }
+    .sheet { border: 1px solid #839b91; border-radius: 12px }
+    .sheet:focus-within { outline: 2px solid #1460a7; outline-offset: 1px }
+    .tools { background: #f5f8f6; gap: 5px; padding: 6px 10px; border-bottom: 1px solid var(--line); border-radius: 12px 12px 0 0 }
+    .tools button, .stepper button { min-width: 34px; min-height: 34px; padding: 4px 9px; background: transparent; border: none }
+    .tools i, .tools b { font-size: 17px }
+    .tools i { font-family: Georgia, serif }
+    #sourceCount { margin-left: auto; text-align: right; line-height: 1.2; font-variant-numeric: tabular-nums }
+    textarea { display: block; width: 100%; resize: vertical; min-height: 155px; border: none; padding: 14px 15px; border-radius: 0 0 12px 12px; font: 15px/1.5 Consolas, monospace }
+    textarea:focus { outline: none }
+    #hint, #caption, #urlBox, [role=status], [role=alert] { margin-top: 10px }
+    [role=status] { color: var(--green) }
+    [role=alert] { color: #952b1c; font-weight: 600 }
+    #urlBox .row { gap: 7px; margin-top: 5px }
+    #address { min-width: 0; flex: 1 1 170px }
+    .media { margin: 18px 0 15px }
+    .media label { font-weight: 600 }
+    .media small { font-weight: 400 }
+    .stepper { border: 1px solid #839b91; border-radius: 10px; padding: 1px 3px }
+    .stepper button { font-size: 20px; line-height: 1 }
+    .stepper input { appearance: textfield; padding: 2px; border: none; min-height: 32px; width: 3em; text-align: center; font-weight: 600 }
+    .stepper input::-webkit-inner-spin-button { appearance: none }
+    dl { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 4px }
+    dl div { background: var(--pale); border-radius: 10px; padding: 10px 12px }
+    dd { color: var(--green); font-weight: 600; font-size: 15px }
+    .warning { background: #fff1da }
+    .warning :is(dt,dd) { color: var(--amber) }
+    .result { min-width: 0; display: grid; grid-template-columns: 100%; gap: 15px }
+    .copy { border-color: #9db8ab }
+    .message, pre { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 365px; overflow: auto; unicode-bidi: plaintext }
+    .message { line-height: 1.47 }
+    .message span { color: var(--green); text-decoration: underline; text-underline-offset: 3px }
+    #details { margin-top: 13px; padding-top: 6px; border-top: 1px solid var(--line) }
+    #plain { padding: 1px }
+    pre { font-size: 14px; padding: 11px; background: var(--pale); border-radius: 8px; margin-top: 5px }
+    .export { justify-content: flex-start }
+    .export small { flex: 1 1 220px }
+    footer { border-top: 1px solid var(--line); margin: 24px 0; padding-top: 15px; justify-content: space-between; gap: 14px; align-items: baseline; flex-wrap: wrap; font-size: 14px }
+    footer p { max-width: 740px; margin: 8px 0 }
+    @media (max-width: 1010px) {
+      .panel { padding: 18px }
+      .workspace { gap: 15px }
+      .heading { gap: 8px }
+      dl div { padding: 9px }
+    }
+    @media (max-width: 860px) {
+      body { width: min(620px, 94%) }
+      .workspace { grid-template-columns: minmax(0, 1fr) }
+      .top .offline { display: none }
+      .top { min-height: 60px; gap: 14px }
+      .intro { padding: 20px 2px }
+      .intro p { font-size: 15px }
+      #jump { display: inline-block; margin-top: 12px }
+      #output { scroll-margin-block: 35px }
+      textarea { font-size: 16px }
+    }
+    @media (max-width: 460px) {
+      .brand { gap: 6px; font-size: 17px }
+      .brand svg { width: 24px }
+      .top { gap: 9px; flex-wrap: wrap; font-size: 13px; padding-block: 7px }
+      .panel { border-radius: 14px; padding: 15px }
+      .switch button { padding: 4px 9px }
+      .media label { flex: 1 1 125px }
+      .stepper input { width: 2.6em }
+      dl { grid-template-columns: 1fr }
+      dl div { display: flex; flex-wrap: wrap; justify-content: space-between; padding: 7px 10px; gap: 3px }
+      #address { flex-basis: 100% }
+      .tools { gap: 0 }
+      .export small { flex-basis: 125px }
+      .copy { padding-inline: 9px }
+      .message { font-size: 15px }
+    }
+    @media (max-width: 365px) {
+      .brand svg { display: none }
+      #language { padding-inline: 8px }
+      .export small { flex-basis: 100% }
+      .heading { align-items: flex-start; flex-direction: column }
+    }
+  </style>
+</head>
+<body>
+  <header class="top">
+    <div class="brand">
+      <svg width="32" height="32" viewBox="0 0 32 32" aria-hidden="true">
+        <rect width="32" height="32" rx="8" fill="#164e40"/><path d="M8 9h16M8 16h11M8 23h7" stroke="white" stroke-width="3"/><circle cx="23" cy="22" r="3" fill="#f8bf79"/>
+      </svg>
+      University News
+    </div>
+    <a class="offline" href="./index.html" download="university-news.html" data-en="Save offline editor" hidden>Скачать редактор</a>
+    <a href="https://github.com/chidori31/university-news-crossposter" id="repo" target="_blank" rel="noopener noreferrer">GitHub ↗</a>
+    <a id="language" hreflang="en" href="#en" lang="en">English</a>
+  </header>
+  <main>
+    <section class="intro">
+      <h1 data-en="One draft, three platforms">Одна новость, три площадки</h1>
+      <p data-en="The editor processes text in this tab. It never uploads, saves or publishes a draft for you.">Редактор работает в этой вкладке. Он не отправляет текст, не сохраняет его автоматически и ничего не публикует.</p>
+    </section>
+    <div class="workspace">
+      <section class="panel edit">
+        <div class="row heading">
+          <h2><label for="draft" data-en="Draft">Черновик</label></h2>
+          <div class="switch">
+            <button type="button" id="example" data-en="Example" aria-pressed="true">Пример</button>
+            <button type="button" id="personal" data-en="My text" aria-pressed="false">Мой текст</button>
+          </div>
+        </div>
+        <div class="sheet">
+          <div class="tools">
+            <button id="bold" data-en-title="Bold" title="Полужирный"><b data-en="B">Ж</b></button>
+            <button id="italic" data-en-title="Italic" title="Курсив"><i data-en="I">К</i></button>
+            <button id="link" data-en="Link" title="Ссылка на страницу" data-en-title="Insert a link">Ссылка</button>
+            <small id="sourceCount"></small>
+          </div>
+          <textarea id="draft" rows="9" spellcheck="false" autocorrect="off" autocomplete="off" autocapitalize="off" aria-describedby="hint problem"></textarea>
+        </div>
+        <div id="urlBox" hidden>
+          <label for="address" data-en="Web address">Адрес ссылки</label>
+          <div class="row">
+            <input id="address" type="url" autocomplete="off" spellcheck="false" placeholder="https://example.org">
+            <button id="insert" data-en="Insert">Вставить</button>
+            <button id="cancel" data-en="Cancel">Отмена</button>
+          </div>
+          <p id="urlError" role="alert"></p>
+        </div>
+        <p id="hint" data-en="Select text to format it. Paste plain text or HTML with b, i and HTTP(S) links.">Для форматирования выделите текст. Можно вставить HTML с тегами b, i и ссылками HTTP(S).</p>
+        <div class="row media">
+          <label for="attachments"><span data-en="Photos and videos">Фото и видео</span><small data-en="Count only. No file uploads.">Только количество, без загрузки.</small></label>
+          <div class="stepper">
+            <button id="less" title="Убрать вложение" data-en-title="Remove attachment">−</button>
+            <input id="attachments" type="number" step="1" min="0" max="999" value="1" inputmode="numeric" autocomplete="off" aria-describedby="problem">
+            <button id="more" title="Добавить вложение" data-en-title="Add attachment">+</button>
+          </div>
+        </div>
+        <p id="problem" role="alert"></p>
+        <dl aria-live="polite" id="decisions">
+          <div><dt>Telegram</dt><dd id="tg"></dd></div>
+          <div><dt>MAX</dt><dd id="max"></dd></div>
+          <div><dt>VK</dt><dd id="vk"></dd></div>
+        </dl>
+        <p id="caption"></p>
+        <button id="jump" data-en="See preview ↓">К результату ↓</button>
+      </section>
+      <section class="result">
+        <div class="panel">
+          <div class="row heading">
+            <h2 id="output" tabindex="-1">Telegram <span>+</span> MAX</h2>
+            <button class="copy" id="copyHtml" data-en="Copy HTML" disabled>Скопировать HTML</button>
+          </div>
+          <div id="visual" class="message" dir="auto" tabindex="0"></div>
+          <details id="details">
+            <summary data-en="View HTML">Показать HTML</summary>
+            <pre id="source" tabindex="0" dir="auto"></pre>
+          </details>
+          <p role="status" id="richStatus"></p>
+        </div>
+        <div class="panel">
+          <div class="row heading">
+            <h2>VK <small id="vkCount"></small></h2>
+            <button class="copy" id="copyText" data-en="Copy text" disabled>Скопировать текст</button>
+          </div>
+          <div id="plain" class="message" dir="auto" tabindex="0"></div>
+          <p role="status" id="plainStatus"></p>
+        </div>
+        <div class="export row">
+          <button id="download" data-en="Download JSON" disabled>Скачать JSON</button>
+          <small data-en="The file includes both versions, links and attachment decisions.">В файле будут оба текста, ссылки и решения по вложениям.</small>
+        </div>
+      </section>
+    </div>
+    <noscript>Включите JavaScript или запустите <code>python -m app.preview --demo</code> из репозитория. This editor requires JavaScript.</noscript>
+    <footer>
+      <details>
+        <summary data-en="What the preview checks">Как работает проверка</summary>
+        <p data-en="These are the app’s current rules for immediate posts. With media, the Telegram client compares the length of the formatted HTML, including tags and escapes, with 1,024 characters. MAX pairs text and media. The VK client currently accepts text alone.">Здесь показаны правила приложения для немедленной публикации. При наличии медиа клиент Telegram сравнивает с порогом 1024 длину HTML после форматирования, включая теги и экранирование. MAX получает текст с медиа. Для VK пока доступна отправка только текста.</p>
+        <p data-en="The preview shows bold, italic and inactive link labels. In VK, URLs follow their labels. The editor does not verify link targets, markup validity, platform limits, media or delivery. For drafts above 20,000 characters, use the Python command in the repository.">Редактор показывает полужирный шрифт, курсив и подписи ссылок без перехода. В VK адреса видны после подписей. Доступность ссылок, валидность разметки, ограничения площадок, медиа и доставку редактор не проверяет. Для черновиков длиннее 20 000 знаков используйте команду Python из репозитория.</p>
+      </details>
+      <a class="offline" href="./index.html" download="university-news.html" data-en="Save offline editor" hidden>Скачать редактор</a>
+      <span id="local" data-en="Offline copy" hidden>Автономная копия</span>
+    </footer>
+  </main>
+<script>
+;(() => {
+  'use strict'
+  // Match app/services/formatter.py and content_rules.py. See tests/editor.browser.mjs.
+  const limit = 1024
+  const linkPattern = /<a[\p{White_Space}\x1c-\x1f]+href=(["'])(https?:\/\/[^\p{White_Space}\x1c-\x1f"'<>]+)\1>(.*?)<\/a>/gisu
+  const tagPattern = /<\/?[A-Za-z][\p{L}\p{N}_:.-]*(?:[\p{White_Space}\x1c-\x1f][^<>]*)?\/?>/gu
+  const entityPattern = /&(?:#(?:[0-9]{1,10}|[xX][0-9a-fA-F]{1,8})|[A-Za-z][A-Za-z0-9]*);/g
+  const trim = text => {
+    const space = /[\p{White_Space}\x1c-\x1f]/u
+    let start = 0, end = text.length
+    while (start < end && space.test(text[start])) start++
+    while (end > start && space.test(text[end - 1])) end--
+    return text.slice(start, end)
+  }
+  const lengthOf = text => Array.from(text).length
+  const decoder = document.createElement('textarea')
+
+  function decode(text) {
+    return text.replace(entityPattern, entity => {
+      if (entity[1] === '#') {
+        const hex = entity[2].toLowerCase() === 'x'
+        const n = parseInt(entity.slice(hex ? 3 : 2, -1), hex ? 16 : 10)
+        // Python drops certain control characters and Unicode noncharacters.
+        if (n > 0x10ffff) return '\ufffd'
+        if ((n > 0 && n < 9) || n === 11 || (n >= 14 && n <= 31) || n === 127 ||
+            (n >= 0xfdd0 && n <= 0xfdef) || (n & 0xffff) >= 0xfffe) return ''
+      }
+      // Only a single matching reference reaches the detached decoder.
+      // Keep unknown names intact even when the browser recognizes a prefix.
+      decoder.innerHTML = entity
+      const value = decoder.textContent
+      return value !== ';' && value.endsWith(';') ? entity : value
+    })
+  }
+  function escapeText(text) {
+    return text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
+  }
+  function escapeAddress(url) {
+    return escapeText(url).replaceAll('"', '&quot;').replaceAll("'", '&#x27;')
+  }
+  const plainText = text => decode(text.replace(tagPattern, ''))
+  const richText = text => text.split(/(<\/?[bi]>)/gi)
+    .map((part, i) => i % 2 ? part.toLowerCase() : escapeText(decode(part))).join('')
+
+  function review(source, attachments) {
+    const text = source.replace(/\r\n?/g, '\n')
+    let cursor = 0
+    let html = ''
+    let plain = ''
+    function append(part) {
+      html += richText(part)
+      plain += plainText(part)
+    }
+    for (const match of text.matchAll(linkPattern)) {
+      append(text.slice(cursor, match.index))
+      const url = decode(match[2])
+      const label = trim(plainText(match[3])) || url
+      html += '<a href="' + escapeAddress(url) + '">' + escapeText(label) + '</a>'
+      plain += label === url ? url : label + ' (' + url + ')'
+      cursor = match.index + match[0].length
+    }
+    append(text.slice(cursor))
+    return {
+      format: 'news-review/v1', attachments, html, plain,
+      telegram: attachments ? (lengthOf(html) <= limit ? 'caption' : 'separate') : 'text',
+      max: attachments ? 'with_media' : 'text',
+      vk: attachments ? 'blocked' : 'text'
+    }
+  }
+
+  // Draw only text, emphasis and inert link labels. Do not fetch any pasted URLs.
+  function visual(html) {
+    const fragment = document.createDocumentFragment()
+    const stack = [{node: fragment}]
+    const tags = {b: 'strong', i: 'em', a: 'span'}
+    let cursor = 0
+    for (const token of html.matchAll(/<(\/?)([bi]|a)(?: href="[^"]*")?>/g)) {
+      const current = stack.at(-1)
+      current.node.append(decode(html.slice(cursor, token.index)))
+      const tag = token[2]
+      if (token[1]) {
+        if (current.tag === tag) stack.pop()
+      } else if (stack.length > 32) {
+        // Keep deeply nested pasted markup from growing the live DOM without bound.
+        stack.push({node: current.node, tag})
+      } else {
+        const node = document.createElement(tags[tag])
+        current.node.append(node)
+        stack.push({node, tag})
+      }
+      cursor = token.index + token[0].length
+    }
+    stack.at(-1).node.append(decode(html.slice(cursor)))
+    return fragment
+  }
+  const get = id => document.getElementById(id)
+  const draft = get('draft')
+  const count = get('attachments')
+  const titles = document.querySelectorAll('[data-en-title]')
+  const labels = document.querySelectorAll('[data-en]')
+  for (const element of labels) element.dataset.ru = element.textContent
+  for (const element of titles) element.dataset.ruTitle = element.title
+  const samples = {
+    ru: "<b>Как собрать первый телескоп</b>\n\nВ четверг в 18:30 встречаемся в лаборатории оптики. Соберём объектив и проверим, как меняется увеличение.\n\n<i>С собой</i> — линейка и карандаш. Вход свободный.\n\n<a href=\"https://example.org/optics?group=2&lang=ru\">Записаться в мастерскую</a>",
+    en: "<b>Build your first telescope</b>\n\nMeet us in the optics lab at 18:30 on Thursday. We’ll assemble a lens and see how the magnification changes.\n\n<i>Bring</i> a ruler and a pencil. Admission is free.\n\n<a href=\"https://example.org/optics?group=2&lang=en\">Reserve a seat</a>"
+  }
+  let lang = location.hash === '#en' ? 'en' : 'ru'
+  const t = (ru, en) => lang === 'ru' ? ru : en
+  let active = 'example'
+  let report = null
+  let revision = 0
+  const drafts = {
+    example: {text: samples[lang], count: '1'},
+    personal: {text: '', count: '0'}
+  }
+
+  function describe(id, text, warn = false) {
+    const field = get(id)
+    if (field.textContent !== text) field.textContent = text
+    field.parentElement.classList.toggle('warning', warn)
+  }
+
+  function update() {
+    revision++
+    const raw = draft.value
+    const size = lengthOf(raw)
+    const n = count.valueAsNumber
+    const usable = count.validity.valid && Number.isInteger(n) && n >= 0 && n <= 999
+    get('less').disabled = usable && n === 0
+    get('more').disabled = usable && n === 999
+    const large = size > 20000
+    const ready = !large && usable && trim(raw) !== ''
+    const problem = large
+      ? t('До 20 000 знаков. Сократите текст или используйте CLI.', 'The browser limit is 20,000 characters. Shorten the draft or use the CLI.')
+      : !usable ? t('Укажите целое число от 0 до 999.', 'Enter a whole number between 0 and 999.') : ''
+    if (get('problem').textContent !== problem) get('problem').textContent = problem
+    draft.setAttribute('aria-invalid', String(large))
+    count.setAttribute('aria-invalid', String(!usable))
+    get('sourceCount').textContent = size + t(' зн.', ' chars')
+    get('richStatus').textContent = get('plainStatus').textContent = ''
+    report = ready ? review(raw, n) : null
+    get('copyText').disabled = !report || !report.plain
+    get('copyHtml').disabled = !report || !report.html
+    get('download').disabled = !report
+    get('details').hidden = !report
+    get('source').textContent = report?.html ?? ''
+    if (!report) {
+      for (const id of ['tg', 'max', 'vk']) describe(id, '—')
+      const start = problem
+        ? t('Исправьте черновик для просмотра.', 'Fix the draft to see the preview.')
+        : t('Введите текст в редакторе.', 'Enter your draft to see a preview.')
+      get('visual').textContent = get('plain').textContent = start
+      get('vkCount').textContent = get('caption').textContent = ''
+      return
+    }
+    const text = t('Текст', 'Text')
+    const split = report.telegram === 'separate'
+    describe('tg', split ? t('Отдельно', 'Separate post') :
+      report.telegram === 'caption' ? t('Подпись', 'Caption') : text, split)
+    describe('max', n ? t('С медиа', 'With media') : text)
+    describe('vk', n ? t('Уберите медиа', 'Remove media') : text, n > 0)
+
+    const chars = lengthOf(report.html)
+    let note = t('После форматирования ', 'Formatted HTML · ') + chars + t(' зн.', ' chars.')
+    if (n) {
+      const remaining = limit - chars
+      note = t('Подпись Telegram · ', 'Telegram caption · ') + chars + ' / ' + limit + t(' зн. HTML. ', ' HTML chars. ')
+      note += split
+        ? t('Текст уйдёт отдельно. Сократите на ', 'Text goes separately. Trim ') + (-remaining) + t(' зн.', ' chars.')
+        : t('В запасе ', 'Remaining space · ') + remaining + t(' зн.', ' chars.')
+    }
+    get('caption').textContent = note
+    get('visual').replaceChildren(visual(report.html))
+    get('plain').textContent = report.plain
+    get('vkCount').textContent = lengthOf(report.plain) + t(' зн.', ' chars')
+  }
+
+  function closeLink() {
+    get('urlBox').hidden = true
+    get('address').value = ''
+    get('urlError').textContent = ''
+  }
+  function showDraft() {
+    for (const key of Object.keys(drafts)) get(key).setAttribute('aria-pressed', String(key === active))
+    draft.value = drafts[active].text
+    count.value = drafts[active].count
+    closeLink()
+    update()
+  }
+  for (const key of Object.keys(drafts)) get(key).onclick = () => {
+    if (key !== active) {
+      drafts[active] = {text: draft.value, count: count.value}
+      active = key
+      showDraft()
+    }
+    draft.focus()
+  }
+  function translate() {
+    document.documentElement.lang = lang
+    document.title = t('Проверка черновика', 'Draft preview') + ' · University News'
+    for (const element of labels) element.textContent = element.dataset[lang]
+    for (const element of titles) {
+      element.title = element.dataset[lang + 'Title']
+      element.setAttribute('aria-label', element.title)
+    }
+    get('language').textContent = t('English', 'Русский')
+    get('language').lang = get('language').hreflang = t('en', 'ru')
+    get('language').href = '#' + get('language').lang
+    get('repo').href = 'https://github.com/chidori31/university-news-crossposter' + t('', '/blob/main/README.en.md')
+    draft.placeholder = t('Вставьте новость…', 'Paste an announcement…')
+    get('urlError').textContent = ''
+  }
+  window.addEventListener('hashchange', () => {
+    const previous = lang
+    lang = location.hash === '#en' ? 'en' : 'ru'
+    if (previous === lang) return
+    if (active === 'example') {
+      if (draft.value === samples[previous]) {
+        closeLink()
+        draft.value = samples[lang]
+      }
+    } else if (drafts.example.text === samples[previous]) {
+      drafts.example.text = samples[lang]
+    }
+    translate()
+    update()
+  })
+  draft.oninput = () => { closeLink(); update() }
+  count.oninput = update
+  function adjust(by) {
+    const current = Number.isInteger(count.valueAsNumber) ? count.valueAsNumber : 0
+    count.value = Math.max(0, Math.min(999, current + by))
+    update()
+  }
+  get('less').onclick = () => adjust(-1)
+  get('more').onclick = () => adjust(1)
+  get('jump').onclick = () => get('output').focus()
+  const online = /^https?:$/.test(location.protocol)
+  for (const a of document.querySelectorAll('.offline')) a.hidden = !online
+  get('local').hidden = online
+  function insertMarkup(start, end, before, after, fill = '') {
+    const value = draft.value.slice(start, end) || fill
+    draft.setRangeText(before + value + after, start, end, 'end')
+    draft.focus()
+    draft.setSelectionRange(start + before.length, start + before.length + value.length)
+    closeLink()
+    update()
+  }
+  for (const [id, tag] of [['bold', 'b'], ['italic', 'i']]) {
+    get(id).onclick = () => insertMarkup(
+      draft.selectionStart, draft.selectionEnd, '<' + tag + '>', '</' + tag + '>'
+    )
+  }
+  let range
+  get('link').onclick = () => {
+    range = [draft.selectionStart, draft.selectionEnd]
+    get('urlBox').hidden = false
+    get('address').focus()
+  }
+  get('cancel').onclick = () => { closeLink(); draft.focus() }
+  get('address').onkeydown = event => {
+    if (event.key !== 'Enter' && event.key !== 'Escape') return
+    // Focus moves back to the draft. Do not insert the same Enter there.
+    event.preventDefault()
+    get(event.key === 'Enter' ? 'insert' : 'cancel').click()
+  }
+  get('insert').onclick = () => {
+    const url = trim(get('address').value)
+    let valid = /^https?:\/\/[^\p{White_Space}\x00-\x1f<>"']+$/iu.test(url)
+    try { new URL(url) } catch { valid = false }
+    if (!valid) {
+      get('urlError').textContent = t('Нужен адрес HTTP или HTTPS без пробелов и кавычек.', 'Use an HTTP or HTTPS address without spaces or quotes.')
+      get('address').focus()
+      return
+    }
+    insertMarkup(...range, '<a href="' + escapeAddress(url) + '">', '</a>', escapeText(url))
+  }
+
+  async function copy(rich) {
+    if (!report) return
+    const action = revision
+    const note = get(rich ? 'richStatus' : 'plainStatus')
+    try {
+      await navigator.clipboard.writeText(rich ? report.html : report.plain)
+      if (revision === action) note.textContent = t('Скопировано.', 'Copied.')
+    } catch {
+      if (revision !== action) return
+      if (rich) get('details').open = true
+      const area = get(rich ? 'source' : 'plain')
+      area.focus()
+      const selection = window.getSelection()
+      const range = document.createRange()
+      range.selectNodeContents(area)
+      selection.removeAllRanges()
+      selection.addRange(range)
+      note.textContent = t('Скопируйте выделенный текст вручную.', 'Copy the selected text manually.')
+    }
+  }
+  get('copyText').onclick = () => copy(false)
+  get('copyHtml').onclick = () => copy(true)
+  get('download').onclick = () => {
+    if (!report) return
+    const url = URL.createObjectURL(new Blob([JSON.stringify(report, null, 2) + '\n'], {type: 'application/json'}))
+    const a = document.createElement('a')
+    a.href = url
+    a.download = 'news-review.json'
+    a.click()
+    setTimeout(() => URL.revokeObjectURL(url), 30000)
+  }
+  translate()
+  showDraft()
+})()
+</script>
+</body>
+</html>
