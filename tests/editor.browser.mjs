@@ -149,3 +149,94 @@ test('toolbar and manual copy fallback work offline', async t => {
     assert.equal(await page.evaluate(() => getSelection().toString()), value)
   }
 })
+
+async function openText(page, buffer) {
+  const chooser = page.waitForEvent('filechooser')
+  await page.locator('#openTxt').click()
+  await (await chooser).setFiles({name: 'notes.txt', mimeType: 'text/plain', buffer})
+}
+
+test('TXT keeps editable markup and line breaks through a reload', async t => {
+  const page = await editor(t)
+  const draft = page.locator('#draft')
+  const text = '  <i>Открытый урок 🌱</i>\n\n<a href="https://example.org/a?x=1&b=2">Вход</a>\n'
+  await draft.fill(text)
+  const file = page.waitForEvent('download')
+  await page.locator('#saveTxt').click()
+  const saved = await file
+  assert.equal(saved.suggestedFilename(), 'news-draft.txt')
+  const buffer = await readFile(await saved.path())
+  assert.equal(buffer.toString('utf8'), text)
+  const cli = spawnSync(process.env.PYTHON || 'python',
+    ['-m', 'app.preview', await saved.path(), '--json'], {encoding: 'utf8'})
+  assert.equal(cli.status, 0, cli.stderr)
+  await page.reload()
+  assert.equal(await draft.inputValue(), sample)
+  await openText(page, buffer)
+  await page.locator('#personal[aria-pressed=true]').waitFor()
+  assert.equal(await draft.inputValue(), text)
+  assert.equal(await page.locator('#attachments').inputValue(), '0')
+  assert.deepEqual(await download(page), JSON.parse(cli.stdout))
+  await page.locator('#example').click()
+  assert.equal(await draft.inputValue(), sample)
+})
+
+test('TXT protects edits during invalid imports, cancellation and tab changes', async t => {
+  const page = await editor(t, '#en')
+  await page.locator('#personal').click()
+  const draft = page.locator('#draft')
+  await draft.fill('Keep this')
+  await page.locator('#attachments').fill('3')
+  for (const bytes of [Buffer.from([0xff]), Buffer.alloc(80004), Buffer.from('Я'.repeat(20001))]) {
+    await openText(page, bytes)
+    await page.locator('#txtStatus').waitFor()
+    assert.equal(await draft.inputValue(), 'Keep this')
+    assert.equal(await page.locator('#attachments').inputValue(), '3')
+    assert(await page.locator('#replaceTxt').isHidden())
+  }
+  const next = Buffer.from('\ufeffClass\r\n<i>12:00</i>\r')
+  await page.locator('#example').click()
+  await openText(page, next)
+  await page.locator('#keepTxt').click()
+  await page.locator('#personal').click()
+  assert.equal(await draft.inputValue(), 'Keep this')
+  assert.equal(await page.locator('#attachments').inputValue(), '3')
+  await openText(page, next)
+  await page.locator('#replaceTxt').waitFor()
+  await draft.fill('Edited since import')
+  assert(await page.locator('#replaceTxt').isHidden())
+  await openText(page, next)
+  await page.locator('#replaceTxt').click()
+  assert.equal(await draft.inputValue(), 'Class\n<i>12:00</i>\n')
+  assert.equal(await page.locator('#attachments').inputValue(), '0')
+})
+
+test('a late TXT read cannot overwrite a newer edit or a second file', async t => {
+  const page = await editor(t)
+  await page.locator('#personal').click()
+  await page.evaluate(() => {
+    const read = File.prototype.arrayBuffer
+    File.prototype.arrayBuffer = function () {
+      if (this.name !== 'slow.txt') return read.call(this)
+      return new Promise(resolve => {
+        window.finishRead = () => resolve(new TextEncoder().encode('Stale').buffer)
+      })
+    }
+  })
+  const slow = () => page.locator('#txtFile').setInputFiles({
+    name: 'slow.txt', mimeType: 'text/plain', buffer: Buffer.from('Stale')
+  })
+  const draft = page.locator('#draft')
+  await slow()
+  await draft.fill('Keep this edit')
+  await page.evaluate(() => window.finishRead())
+  assert(await page.locator('#replaceTxt').isHidden())
+  assert.equal(await draft.inputValue(), 'Keep this edit')
+  await draft.fill('')
+  await slow()
+  await openText(page, Buffer.from('New file'))
+  await page.locator('#txtStatus').waitFor()
+  await page.evaluate(() => window.finishRead())
+  assert.equal(await draft.inputValue(), 'New file')
+  assert(await page.locator('#replaceTxt').isHidden())
+})

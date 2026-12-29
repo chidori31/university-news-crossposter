@@ -70,6 +70,12 @@
     [role=alert] { color: #952b1c; font-weight: 600 }
     #urlBox .row { gap: 7px; margin-top: 5px }
     #address { min-width: 0; flex: 1 1 170px }
+    .files { justify-content: flex-start; gap: 8px; margin-top: 13px }
+    .files small { flex: 1 1 175px }
+    #txtChoice { margin-top: 10px; padding: 12px; border-radius: 10px; background: var(--pale) }
+    #txtChoice p { color: var(--ink) }
+    #txtChoice .row { margin-top: 8px; justify-content: flex-start }
+    #txtStatus[data-error] { color: #952b1c; font-weight: 600 }
     .media { margin: 18px 0 15px }
     .media label { font-weight: 600 }
     .media small { font-weight: 400 }
@@ -180,6 +186,20 @@
           <p id="urlError" role="alert"></p>
         </div>
         <p id="hint" data-en="Select text to format it. Paste plain text or HTML with b, i and HTTP(S) links.">Для форматирования выделите текст. Можно вставить HTML с тегами b, i и ссылками HTTP(S).</p>
+        <div class="row files">
+          <input type="file" id="txtFile" accept=".txt" hidden>
+          <button id="openTxt" aria-describedby="txtHint" data-en="Open TXT">Открыть TXT</button>
+          <button id="saveTxt" aria-describedby="txtHint" data-en="Save TXT" disabled>Скачать TXT</button>
+          <small id="txtHint" data-en="UTF-8 text and markup only.">Только текст и разметка в UTF-8.</small>
+        </div>
+        <div id="txtChoice" role="group" aria-labelledby="txtQuestion" hidden>
+          <p id="txtQuestion" data-en="Replace your draft in My text? This also resets the attachment count to zero.">Заменить черновик в разделе «Мой текст»? Количество вложений сбросится до нуля.</p>
+          <div class="row">
+            <button id="keepTxt" data-en="Keep draft">Оставить черновик</button>
+            <button id="replaceTxt" data-en="Replace">Заменить</button>
+          </div>
+        </div>
+        <p id="txtStatus" role="status"></p>
         <div class="row media">
           <label for="attachments"><span data-en="Photos and videos">Фото и видео</span><small data-en="Count only. No file uploads.">Только количество, без загрузки.</small></label>
           <div class="stepper">
@@ -334,6 +354,10 @@
   const get = id => document.getElementById(id)
   const draft = get('draft')
   const count = get('attachments')
+  const fileInput = get('txtFile')
+  const txtStatus = get('txtStatus')
+  const maxChars = 20000
+  let pendingText = null
   const titles = document.querySelectorAll('[data-en-title]')
   const labels = document.querySelectorAll('[data-en]')
   for (const element of labels) element.dataset.ru = element.textContent
@@ -360,13 +384,14 @@
 
   function update() {
     revision++
+    clearImport()
     const raw = draft.value
     const size = lengthOf(raw)
     const n = count.valueAsNumber
     const usable = count.validity.valid && Number.isInteger(n) && n >= 0 && n <= 999
     get('less').disabled = usable && n === 0
     get('more').disabled = usable && n === 999
-    const large = size > 20000
+    const large = size > maxChars
     const ready = !large && usable && trim(raw) !== ''
     const problem = large
       ? t('До 20 000 знаков. Сократите текст или используйте CLI.', 'The browser limit is 20,000 characters. Shorten the draft or use the CLI.')
@@ -380,6 +405,7 @@
     get('copyText').disabled = !report || !report.plain
     get('copyHtml').disabled = !report || !report.html
     get('download').disabled = !report
+    get('saveTxt').disabled = !raw
     get('details').hidden = !report
     get('source').textContent = report?.html ?? ''
     if (!report) {
@@ -536,14 +562,79 @@
   }
   get('copyText').onclick = () => copy(false)
   get('copyHtml').onclick = () => copy(true)
-  get('download').onclick = () => {
-    if (!report) return
-    const url = URL.createObjectURL(new Blob([JSON.stringify(report, null, 2) + '\n'], {type: 'application/json'}))
+  function download(name, body, type) {
+    const url = URL.createObjectURL(new Blob([body], {type}))
     const a = document.createElement('a')
     a.href = url
-    a.download = 'news-review.json'
+    a.download = name
     a.click()
     setTimeout(() => URL.revokeObjectURL(url), 30000)
+  }
+  get('download').onclick = () => {
+    if (report) download('news-review.json', JSON.stringify(report, null, 2) + '\n', 'application/json')
+  }
+  get('saveTxt').onclick = () => {
+    const text = draft.value
+    // Both the CLI and TextDecoder strip a leading UTF-8 signature.
+    const body = text.startsWith('\uFEFF') ? '\uFEFF' + text : text
+    if (text) download('news-draft.txt', body, 'text/plain;charset=utf-8')
+  }
+  function clearImport() {
+    pendingText = null
+    get('txtChoice').hidden = true
+    txtStatus.textContent = ''
+    txtStatus.removeAttribute('data-error')
+  }
+  function useText() {
+    if (pendingText === null) return
+    if (active === 'example') drafts.example = {text: draft.value, count: count.value}
+    drafts.personal = {text: pendingText, count: '0'}
+    active = 'personal'
+    showDraft()
+    draft.focus()
+    draft.setSelectionRange(0, 0)
+    txtStatus.textContent = t('Текст открыт. Укажите число вложений.', 'Draft opened. Set the attachment count.')
+  }
+  get('keepTxt').onclick = () => {
+    clearImport()
+    get('openTxt').focus()
+  }
+  get('txtChoice').onkeydown = event => {
+    if (event.key === 'Escape') get('keepTxt').click()
+  }
+  get('replaceTxt').onclick = useText
+  get('openTxt').onclick = () => fileInput.click()
+  fileInput.onchange = async () => {
+    const file = fileInput.files[0]
+    fileInput.value = ''
+    if (!file) return
+    clearImport()
+    const request = ++revision
+    const fail = message => {
+      txtStatus.setAttribute('data-error', '')
+      txtStatus.textContent = message
+    }
+    const tooLong = () => fail(t('В TXT допускается до 20 000 знаков. Для длинного текста есть CLI.', 'Open up to 20,000 characters. Use the CLI for longer files.'))
+    if (!/\.txt$/i.test(file.name)) return fail(t('Выберите файл .txt.', 'Choose a .txt file.'))
+    // At most four UTF-8 bytes per character, plus an optional byte order mark.
+    if (file.size > 4 * maxChars + 3) return tooLong()
+    let text
+    try {
+      const bytes = await file.arrayBuffer()
+      if (request !== revision) return
+      text = new TextDecoder('utf-8', {fatal: true}).decode(bytes).replace(/\r\n?/g, '\n')
+    } catch {
+      if (request !== revision) return
+      return fail(t('Не удалось прочитать TXT в UTF-8.', 'Cannot read this TXT as UTF-8.'))
+    }
+    if (text.includes('\0')) return fail(t('Нужен текстовый файл в UTF-8.', 'Choose a UTF-8 text file.'))
+    if (lengthOf(text) > maxChars) return tooLong()
+    if (!text) return fail(t('Файл пуст.', 'The file is empty.'))
+    pendingText = text
+    const current = active === 'personal' ? {text: draft.value, count: count.value} : drafts.personal
+    if (!current.text && current.count === '0') return useText()
+    get('txtChoice').hidden = false
+    get('keepTxt').focus()
   }
   translate()
   showDraft()

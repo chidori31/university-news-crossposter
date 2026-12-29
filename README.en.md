@@ -8,9 +8,17 @@ See what happens to one announcement across Telegram, MAX and VK. Review the for
 
 ## Try your own text
 
-1. Select **My text** and paste a draft. Highlight words to format them or add a link.
+1. Paste a draft into **My text** or choose **Open TXT**. Highlight words to format them or add a link.
 2. Set the number of attachments. No files are needed. The Telegram caption counter includes the markup and HTML escapes the client would send.
 3. Copy HTML for Telegram and MAX or plain text for VK. Download JSON for both versions, link destinations, attachment count and the three decisions.
+
+**To resume later**, choose **Save TXT**. The UTF-8 file `news-draft.txt` includes your editable text, markup and link addresses. Open it again with **Open TXT** and set the attachment count. If **My text** already contains a draft, the editor asks before replacing it. **Keep draft** leaves your edits in the tab.
+
+The same file works in the CLI. Place the file in the repository root and preview the post with one photo.
+
+```sh
+python -m app.preview news-draft.txt --attachments 1 --json
+```
 
 [The editor](docs/index.html) runs in one browser tab without Python, tokens, analytics or autosave. Switch between the sample, your own text and either language without losing edits. Save your result before reloading. **Save offline editor** downloads a clean copy without your draft. Use the Python command for inputs over 20,000 characters. The editor never follows pasted links or publishes content.
 
@@ -58,7 +66,7 @@ python -m unittest discover -s tests
 
 The full suite needs the pinned web dependencies. ASGI tests run in memory without a scheduler or live posting. See [formatting](app/services/formatter.py), [attachment rules](app/services/content_rules.py) and [the review renderer](app/services/review.py).
 
-The optional browser test compares downloaded JSON with Python’s `review()` and checks language switching, inserting links and manual copying. Use Node.js 22+ and Python 3.12 from the repository root.
+The optional browser tests compare downloaded JSON with Python’s `review()`. They reopen a saved TXT in the editor and CLI, cancel a replacement and simulate a file read finishing out of order. They also check language switching, inserting links and manual copying. Use Node.js 22+ and Python 3.12 from the repository root.
 
 ```sh
 npm install --no-save --package-lock=false playwright@1.66.1
