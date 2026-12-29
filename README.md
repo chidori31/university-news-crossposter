@@ -4,6 +4,8 @@
 
 [Скачать пример HTML](https://github.com/chidori31/university-news-crossposter/raw/refs/heads/main/examples/workshop.html) · [Исходный черновик](examples/workshop.txt) · [Веб-панель](#веб-панель) · [English](README.en.md)
 
+**[1024 знака](https://chidori31.github.io/chidori31/ru/news/#draft-limit) или [1025 знаков](https://chidori31.github.io/chidori31/ru/news/#draft-separate).** Сравните два варианта объявления с фотографией. Один дополнительный знак переносит текст из подписи Telegram в отдельное сообщение. Пример показывает решение редактора до отправки и ничего не публикует.
+
 [![Проверка черновика об оптической мастерской. Telegram использует подпись, MAX получает текст с медиа, немедленная отправка в VK с вложениями отключена.](docs/screenshots/review.png)](examples/workshop.html)
 
 ## Сравнить форматы без отправки

@@ -4,6 +4,8 @@ See what happens to one announcement across Telegram, MAX and VK. Review the for
 
 [Download the offline example](https://github.com/chidori31/university-news-crossposter/raw/refs/heads/main/examples/workshop.html) · [Sample draft](examples/workshop.txt) · [Русская версия](README.md)
 
+**[1,024 characters](https://chidori31.github.io/chidori31/news/#draft-limit) or [1,025 characters](https://chidori31.github.io/chidori31/news/#draft-separate).** Compare two drafts with the same photo. One extra character moves the text from the Telegram caption into a separate message. This browser example shows how the editor would split the draft. It sends nothing.
+
 ![An offline review shows the HTML and plain text versions of the same draft. The VK card flags a media attachment.](docs/screenshots/review.png)
 
 ## Review a local draft
