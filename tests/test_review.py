@@ -77,6 +77,61 @@ class OfflineCliTests(unittest.TestCase):
             timeout=12,
         )
 
+    def test_strict_check_fails_before_printing_or_writing(self):
+        for text, message in [
+            (
+                "Лекция\r\n🚀 <B>люди<I>X</b>",
+                "Строка 2, знак 14. Перед </b> закройте </i>.",
+            ),
+            ("Лекция\r</I>", "Строка 2, знак 1. Лишний тег </i>."),
+            ("1 <B>2<I>3", "Строка 1, знак 7. Не хватает </i>."),
+        ]:
+            with self.subTest(text=text), tempfile.TemporaryDirectory() as tmp:
+                target = Path(tmp, "draft.html")
+                result = self.run_cli(
+                    "-",
+                    "--json",
+                    "--html",
+                    target,
+                    "--check-markup",
+                    draft=text.encode("utf-8-sig"),
+                )
+                self.assertEqual(result.returncode, 2, result.stderr)
+                self.assertIn(message, result.stderr.decode())
+                self.assertNotIn("Лекция", result.stderr.decode())
+                self.assertEqual(result.stdout, b"")
+                self.assertFalse(target.exists())
+
+    def test_strict_check_understands_the_formatter(self):
+        examples = [
+            '<B>до <i>звонка</i> <a href="https://example.org/">место</a></b>',
+            '<a href="https://example.org/"><b>plain label</a>',
+            "2 < 5 &lt;b&gt; &#60;/i&gt; <İ> <ı> <i >",
+            "<b>" * 2000 + "X" + "</B>" * 2000,
+        ]
+        for text in examples:
+            with self.subTest(first=text[:20]):
+                result = self.run_cli(
+                    "-", "--json", "--check-markup", draft=text.encode()
+                )
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(json.loads(result.stdout)["html"], review(text).html)
+        self.assertEqual(review("<İ> <ı>").html, "&lt;İ&gt; &lt;ı&gt;")
+
+    def test_loose_review_preserves_payload_and_reports_broken_styles(self):
+        text = "<b><i>Meet</b> at 9</i>"
+        result = self.run_cli("-", "--json", draft=text.encode())
+        self.assertEqual(result.returncode, 0)
+        data = json.loads(result.stdout)
+        self.assertEqual(data["format"], "news-review/v1")
+        self.assertEqual(data["html"], text)
+        self.assertEqual(data["plain"], "Meet at 9")
+        page = render_review(review(text))
+        self.assertIn("Проверьте исходный HTML.", page)
+        self.assertIn("Перед &lt;/b&gt; закройте &lt;/i&gt;.", page)
+        self.assertNotIn(text, page)
+        self.assertNotIn("Проверьте исходный HTML.", render_review(review("<B>X</b>")))
+
     def test_demo_json_is_available_without_dependencies(self):
         result = self.run_cli("--demo", "--json", "--attachments", "1")
         self.assertEqual(result.returncode, 0, result.stderr)

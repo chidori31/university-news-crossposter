@@ -6,6 +6,7 @@ import sys
 from dataclasses import asdict
 from pathlib import Path
 
+from app.services.formatter import style_warning
 from app.services.review import render_review, review
 
 EXAMPLE = Path(__file__).resolve().parents[1] / "examples" / "workshop.txt"
@@ -21,6 +22,11 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--attachments", type=int, default=0, help="число вложений")
     parser.add_argument("--html", type=Path, help="новый файл с автономным отчётом")
     parser.add_argument("--json", action="store_true", help="показать данные в JSON")
+    parser.add_argument(
+        "--check-markup",
+        action="store_true",
+        help="остановиться до экспорта, если теги b и i закрыты неправильно",
+    )
     args = parser.parse_args(argv)
     try:
         if args.file == "-":
@@ -31,6 +37,8 @@ def main(argv: list[str] | None = None) -> int:
         if args.demo:
             draft = draft.rstrip("\r\n")
         result = review(draft, args.attachments)
+        if args.check_markup and (warning := style_warning(draft)):
+            parser.error(warning)
         if args.html:
             page = render_review(result)
             with args.html.open("x", encoding="utf-8", newline="\n") as out:

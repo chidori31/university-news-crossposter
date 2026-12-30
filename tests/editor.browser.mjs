@@ -240,3 +240,104 @@ test('a late TXT read cannot overwrite a newer edit or a second file', async t =
   assert.equal(await draft.inputValue(), 'New file')
   assert(await page.locator('#replaceTxt').isHidden())
 })
+
+test('formatting never cuts a tag or hides an existing link', async t => {
+  const page = await editor(t, '#en')
+  const draft = page.locator('#draft')
+  const select = (a, b) => draft.evaluate((d, [a, b]) => d.setSelectionRange(a, b), [a, b])
+  const text = '<b>Meet</b> at 9'
+  await draft.fill(text)
+  for (const [a, b] of [[3, text.length], [1, 2], [0, 7], [8, 8]]) {
+    await select(a, b)
+    await page.locator('#italic').press('Enter')
+    assert.equal(await draft.inputValue(), text)
+    assert.match(await page.locator('#markupNote').textContent(), /Select text/)
+    assert.equal(await page.locator('#copyHtml').isEnabled(), true)
+  }
+  await select(0, text.length)
+  await page.locator('#italic').press('Enter')
+  assert.equal(await draft.inputValue(), '<i>' + text + '</i>')
+  assert.equal(await page.locator('#markupNote').textContent(), '')
+
+  const link = '<a href="https://example.org/a">Join</a>'
+  await draft.fill(link)
+  const pos = link.indexOf('Join')
+  await select(pos, pos + 4)
+  await page.locator('#bold').click()
+  assert.equal(await draft.inputValue(), link)
+  await select(0, link.length)
+  await page.locator('#link').click()
+  await page.locator('#address').fill('https://example.org/b')
+  await page.locator('#insert').click()
+  assert.equal(await draft.inputValue(), link)
+  assert.ok(await page.locator('#urlError').isVisible())
+  await page.locator('#cancel').click()
+  await select(0, link.length)
+  await page.locator('#bold').click()
+  assert.equal(await draft.inputValue(), '<b>' + link + '</b>')
+  assert.equal((await download(page)).plain, 'Join (https://example.org/a)')
+})
+
+test('finds the tag in the draft and keeps the original available', async t => {
+  const page = await editor(t)
+  const draft = page.locator('#draft')
+  await page.locator('#personal').click()
+  const bad = 'Лекция\n🚀 <B>люди<I>X</b>'
+  await draft.fill(bad)
+  const note = page.locator('#markupNote')
+  assert.equal(await note.textContent(), 'Строка 2, знак 14. Перед </b> закройте </i>.')
+  assert.equal(await draft.getAttribute('aria-invalid'), 'true')
+  assert.equal(await page.locator('#copyHtml').isEnabled(), false)
+  assert.equal(await page.locator('#copyText').isEnabled(), true)
+  assert.equal(await page.locator('#saveTxt').isEnabled(), true)
+  assert.deepEqual(await download(page), expected([[bad, 0]])[0])
+  await page.locator('#language').click()
+  await page.locator('html[lang=en]').waitFor()
+  assert.equal(await note.textContent(), 'Line 2, column 14. Close </i> before </b>.')
+  await page.locator('#locate').press('Enter')
+  assert.equal(await draft.evaluate(d => document.activeElement === d), true)
+  assert.equal(await draft.evaluate(d => d.value.slice(d.selectionStart, d.selectionEnd)), '</b>')
+  await page.keyboard.insertText('</I></b>')
+  assert.equal(await note.textContent(), '')
+  assert.ok(await page.locator('#locate').isHidden())
+  assert.ok(await page.locator('#copyHtml').isEnabled())
+  assert.equal(await draft.getAttribute('aria-invalid'), 'false')
+  for (const [input, message] of [
+    ['</i>', 'Unexpected </i>.'],
+    ['<B>', 'Missing </b>.'],
+    ['<i><b>1</i>', 'Close </b> before </i>.']
+  ]) {
+    await draft.fill(input)
+    assert.ok((await note.textContent()).endsWith(message))
+  }
+  for (const input of [
+    '<b>&lt;i&gt;</B>', '<İ> <ı>',
+    '<a href="https://example.org/"><i>Label</a>',
+    '<b>'.repeat(2000) + 'X' + '</b>'.repeat(2000)
+  ]) {
+    await draft.fill(input)
+    assert.equal(await note.textContent(), '')
+    assert.ok(await page.locator('#copyHtml').isEnabled())
+  }
+})
+
+test('select tag scrolls a long draft to the selected line', async t => {
+  const page = await editor(t)
+  const draft = page.locator('#draft')
+  for (const pos of [0, 97, 197]) {
+    const lines = Array.from({length: 200}, (_, i) => 'Line ' + i + (pos === i ? ' 🚨</i>' : ''))
+    const text = lines.join('\n')
+    await draft.fill(text)
+    await draft.evaluate((d, last) => { d.scrollTop = last ? 0 : d.scrollHeight }, pos === 197)
+    await page.locator('#locate').press('Enter')
+    const visible = await draft.evaluate((d, line) => {
+      const css = getComputedStyle(d)
+      const row = parseFloat(css.lineHeight)
+      const top = parseFloat(css.paddingTop) + row * line - d.scrollTop
+      return top >= -1 && top + row <= d.clientHeight + 1
+    }, pos)
+    assert.ok(visible, 'Selected tag should be visible on line ' + (pos + 1))
+    assert.equal(await draft.inputValue(), text)
+    assert.equal(await draft.evaluate(d => d.value.slice(d.selectionStart, d.selectionEnd)), '</i>')
+  }
+})

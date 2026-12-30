@@ -8,7 +8,11 @@ from string import Template
 from typing import ClassVar
 
 from app.services.content_rules import telegram_caption, vk_allows_attachments
-from app.services.formatter import prepare_html_text, strip_html_formatting
+from app.services.formatter import (
+    prepare_html_text,
+    strip_html_formatting,
+    style_warning,
+)
 
 
 @dataclass(frozen=True)
@@ -95,7 +99,13 @@ def render_review(result: Review) -> str:
         "separate": "Текст отдельно перед медиа",
     }
     blocked = result.vk == "blocked"
+    warning = style_warning(result.html)
     return Template(_TEMPLATE.read_text(encoding="utf-8")).substitute(
+        markup_notice=(
+            '<p class="note warn">Проверьте исходный HTML. ' + escape(warning) + "</p>"
+            if warning
+            else ""
+        ),
         count=_quantity(result.attachments, ("вложение", "вложения", "вложений")),
         telegram=telegram[result.telegram],
         max_mode="Текст с медиа"

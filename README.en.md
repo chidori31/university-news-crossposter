@@ -26,6 +26,18 @@ python -m app.preview news-draft.txt --attachments 1 --json
 
 [Sample text](examples/workshop.txt) · [Python output](docs/screenshots/review.png)
 
+## Catch crossed formatting tags
+
+Paste `<b><i>Meet</b> at 9</i>` into the [editor](https://chidori31.github.io/university-news-crossposter/#en). The preview looks readable but the tags close in the wrong order. **Select tag** highlights `</b>` at column 11. Change the draft to `<i><b>Meet</b> at 9</i>` to keep the whole phrase italic and the first word bold.
+
+The editor disables **Copy HTML** while this error is present. You can still save TXT, export the review as JSON or copy the VK text. The toolbar leaves the draft unchanged if a selection splits a tag or link. Select the text inside a pair of tags or include both tags.
+
+```sh
+python -m app.preview news-draft.txt --check-markup --json
+```
+
+With `--check-markup`, a formatting error reports the source line and column, exits with code 2 and writes no report. Without the flag the JSON format is unchanged. The offline HTML report locates the problem in the serialized HTML. This check covers `b` and `i` pairs. HTTP(S) link labels are flattened to plain text. The check never contacts a platform or verifies delivery.
+
 ## Review a local draft
 
 Run from the repository root with Python 3.12. The CLI uses the standard library only. The CLI report and sample file are in Russian.

@@ -2,17 +2,56 @@
 
 import html
 import re
+from collections.abc import Iterator
 from html.entities import html5
 
 LINK_RE = re.compile(
     r"""<a\s+href=(["'])(https?://[^\s"'<>]+)\1>(.*?)</a>""",
     re.IGNORECASE | re.DOTALL,
 )
-STYLE_RE = re.compile(r"(</?[bi]>)", re.IGNORECASE)
+STYLE_RE = re.compile(r"(</?[bi]>)", re.IGNORECASE | re.ASCII)
 TAG_RE = re.compile(r"</?[A-Za-z][\w:.-]*(?:\s[^<>]*)?/?>")
 ENTITY_RE = re.compile(
     r"&(?:#(?:[0-9]{1,10}|[xX][0-9a-fA-F]{1,8})|[A-Za-z][A-Za-z0-9]*);"
 )
+
+
+def _style_tags(text: str) -> Iterator[re.Match[str]]:
+    """The renderer flattens link labels, so their styles do not span the link."""
+    start = 0
+    for link in LINK_RE.finditer(text):
+        yield from STYLE_RE.finditer(text, start, link.start())
+        start = link.end()
+    yield from STYLE_RE.finditer(text, start)
+
+
+def style_warning(text: str) -> str | None:
+    """Locate the first crossing, extra or unfinished emphasis tag."""
+    text = text.replace("\r\n", "\n").replace("\r", "\n")
+
+    def location(start: int) -> str:
+        # Count Unicode code points in the source, not UTF-8 bytes.
+        line = text.count("\n", 0, start) + 1
+        column = start - text.rfind("\n", 0, start)
+        return f"Строка {line}, знак {column}. "
+
+    stack: list[tuple[str, int]] = []
+    for token in _style_tags(text):
+        tag = token[0][-2].lower()
+        if token[0][1] != "/":
+            stack.append((tag, token.start()))
+        elif not stack:
+            return location(token.start()) + f"Лишний тег </{tag}>."
+        elif stack[-1][0] != tag:
+            expected = stack[-1][0]
+            return location(token.start()) + f"Перед </{tag}> закройте </{expected}>."
+        else:
+            stack.pop()
+
+    if stack:
+        tag, start = stack[-1]
+        return location(start) + f"Не хватает </{tag}>."
+    return None
 
 
 def _decode(text: str) -> str:

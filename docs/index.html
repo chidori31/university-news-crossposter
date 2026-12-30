@@ -68,6 +68,8 @@
     #hint, #caption, #urlBox, [role=status], [role=alert] { margin-top: 10px }
     [role=status] { color: var(--green) }
     [role=alert] { color: #952b1c; font-weight: 600 }
+    #markupNote { color: #892812; font-weight: 600; overflow-wrap: anywhere }
+    #locate { margin-top: 6px; min-height: 34px; padding: 5px 12px }
     #urlBox .row { gap: 7px; margin-top: 5px }
     #address { min-width: 0; flex: 1 1 170px }
     .files { justify-content: flex-start; gap: 8px; margin-top: 13px }
@@ -174,7 +176,7 @@
             <button id="link" data-en="Link" title="Ссылка на страницу" data-en-title="Insert a link">Ссылка</button>
             <small id="sourceCount"></small>
           </div>
-          <textarea id="draft" rows="9" spellcheck="false" autocorrect="off" autocomplete="off" autocapitalize="off" aria-describedby="hint problem"></textarea>
+          <textarea id="draft" rows="9" spellcheck="false" autocorrect="off" autocomplete="off" autocapitalize="off" aria-describedby="hint markupNote problem"></textarea>
         </div>
         <div id="urlBox" hidden>
           <label for="address" data-en="Web address">Адрес ссылки</label>
@@ -185,6 +187,8 @@
           </div>
           <p id="urlError" role="alert"></p>
         </div>
+        <p id="markupNote" role="status" aria-atomic="true"></p>
+        <button id="locate" type="button" data-en="Select tag" hidden>Выделить тег</button>
         <p id="hint" data-en="Select text to format it. Paste plain text or HTML with b, i and HTTP(S) links.">Для форматирования выделите текст. Можно вставить HTML с тегами b, i и ссылками HTTP(S).</p>
         <div class="row files">
           <input type="file" id="txtFile" accept=".txt" hidden>
@@ -300,6 +304,56 @@
   const richText = text => text.split(/(<\/?[bi]>)/gi)
     .map((part, i) => i % 2 ? part.toLowerCase() : escapeText(decode(part))).join('')
 
+  // Anchors become a single plain label. Tags in that label cannot open or
+  // close a style outside it. Use original UTF-16 offsets for the textarea.
+  function* markup(text) {
+    function* styles(part, offset) {
+      for (const token of part.matchAll(/<(\/?)([bi])>/gi)) {
+        const start = offset + token.index
+        yield {start, end: start + token[0].length, tag: token[2].toLowerCase(), close: !!token[1]}
+      }
+    }
+    let at = 0
+    for (const link of text.matchAll(linkPattern)) {
+      yield* styles(text.slice(at, link.index), at)
+      at = link.index + link[0].length
+      yield {start: link.index, end: at, tag: 'a'}
+    }
+    yield* styles(text.slice(at), at)
+  }
+
+  function firstProblem(text) {
+    const stack = []
+    for (const token of markup(text)) {
+      if (token.tag === 'a') continue
+      if (!token.close) stack.push(token)
+      else if (stack.at(-1)?.tag === token.tag) stack.pop()
+      else return {...token, expected: stack.at(-1)?.tag}
+    }
+    return stack.at(-1)
+  }
+
+  function styleWarning(text, issue) {
+    const before = text.slice(0, issue.start)
+    const line = before.split('\n').length
+    const column = lengthOf(before.slice(before.lastIndexOf('\n') + 1)) + 1
+    const at = t(`Строка ${line}, знак ${column}. `, `Line ${line}, column ${column}. `)
+    const closing = `</${issue.tag}>`
+    if (!issue.close) return at + t(`Не хватает ${closing}.`, `Missing ${closing}.`)
+    if (!issue.expected) return at + t(`Лишний тег ${closing}.`, `Unexpected ${closing}.`)
+    return at + t(`Перед ${closing} закройте </${issue.expected}>.`, `Close </${issue.expected}> before ${closing}.`)
+  }
+
+  // Refuse to split a tag or link, or to swallow markup inside a new link.
+  function splitsMarkup(text, start, end, addingLink) {
+    for (const token of markup(text)) {
+      const inside = offset => token.start < offset && offset < token.end
+      if (inside(start) || inside(end)) return true
+      if (addingLink && start < token.end && end > token.start) return true
+    }
+    return false
+  }
+
   function review(source, attachments) {
     const text = source.replace(/\r\n?/g, '\n')
     let cursor = 0
@@ -397,13 +451,17 @@
       ? t('До 20 000 знаков. Сократите текст или используйте CLI.', 'The browser limit is 20,000 characters. Shorten the draft or use the CLI.')
       : !usable ? t('Укажите целое число от 0 до 999.', 'Enter a whole number between 0 and 999.') : ''
     if (get('problem').textContent !== problem) get('problem').textContent = problem
-    draft.setAttribute('aria-invalid', String(large))
+    const issue = large ? null : firstProblem(raw)
+    const warning = issue ? styleWarning(raw, issue) : ''
+    if (get('markupNote').textContent !== warning) get('markupNote').textContent = warning
+    get('locate').hidden = !issue
+    draft.setAttribute('aria-invalid', String(large || !!issue))
     count.setAttribute('aria-invalid', String(!usable))
     get('sourceCount').textContent = size + t(' зн.', ' chars')
     get('richStatus').textContent = get('plainStatus').textContent = ''
     report = ready ? review(raw, n) : null
     get('copyText').disabled = !report || !report.plain
-    get('copyHtml').disabled = !report || !report.html
+    get('copyHtml').disabled = !report || !report.html || !!issue
     get('download').disabled = !report
     get('saveTxt').disabled = !raw
     get('details').hidden = !report
@@ -502,9 +560,53 @@
   const online = /^https?:$/.test(location.protocol)
   for (const a of document.querySelectorAll('.offline')) a.hidden = !online
   get('local').hidden = online
+  get('locate').onclick = () => {
+    const issue = firstProblem(draft.value)
+    if (!issue) return
+    closeLink()
+    draft.focus()
+    draft.setSelectionRange(issue.start, issue.end)
+    if (draft.scrollHeight > draft.clientHeight) {
+      // setSelectionRange alone can leave a selected tag offscreen. Measure
+      // the prefix at the same text width, including any soft-wrapped lines.
+      const probe = document.createElement('textarea')
+      probe.style.cssText = 'position:fixed;visibility:hidden;min-height:0;height:1px;overflow:hidden'
+      probe.style.width = draft.clientWidth + 'px'
+      probe.value = draft.value.slice(0, issue.end)
+      draft.after(probe)
+      const height = probe.scrollHeight
+      probe.remove()
+      draft.scrollTop = height - draft.clientHeight / 2
+    }
+    draft.scrollIntoView({block: 'center', inline: 'nearest'})
+  }
+
   function insertMarkup(start, end, before, after, fill = '') {
-    const value = draft.value.slice(start, end) || fill
-    draft.setRangeText(before + value + after, start, end, 'end')
+    const raw = draft.value
+    if (lengthOf(raw) > maxChars) {
+      closeLink()
+      draft.focus()
+      return
+    }
+    const value = raw.slice(start, end) || fill
+    const wrapped = before + value + after
+    const candidate = raw.slice(0, start) + wrapped + raw.slice(end)
+    const addingLink = !!fill
+    if (splitsMarkup(raw, start, end, addingLink) || firstProblem(candidate)) {
+      const message = addingLink
+        ? t('Выберите текст без тегов и ссылок.', 'Select plain text without tags or links.')
+        : t('Выделите фразу внутри тегов или захватите разметку целиком.', 'Select text inside the tags or include the entire formatted range.')
+      if (addingLink) {
+        get('urlError').textContent = message
+        get('cancel').focus()
+      } else {
+        closeLink()
+        if (!firstProblem(raw)) get('markupNote').textContent = message
+        draft.focus()
+      }
+      return
+    }
+    draft.setRangeText(wrapped, start, end, 'end')
     draft.focus()
     draft.setSelectionRange(start + before.length, start + before.length + value.length)
     closeLink()
